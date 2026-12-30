@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10251d">
+  <title>Verdant Bite | Kitchen Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="./verdant-config.js"></script>
+  <style>
+    :root { color-scheme: light; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #f5f6f1;
+      color: #10251d;
+      font: 15px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    header {
+      background: #10251d;
+      color: #fff;
+      padding: 18px 24px;
+      font: 26px Georgia, serif;
+    }
+    header small { font: 13px system-ui, sans-serif; color: #d6e8ad; }
+    .wrap { max-width: 1100px; margin: auto; padding: 22px; }
+    .card {
+      background: #fff;
+      border: 1px solid #e1e6dc;
+      border-radius: 14px;
+      padding: 17px;
+      margin: 14px 0;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+      gap: 14px;
+    }
+    .order {
+      min-width: 0;
+      border: 1px solid #dfe5da;
+      border-radius: 12px;
+      padding: 15px;
+      background: #fff;
+      overflow-wrap: anywhere;
+    }
+    .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .table { font: 26px Georgia, serif; }
+    .muted { color: #68746b; font-size: 12px; }
+    button {
+      border: 0;
+      border-radius: 8px;
+      padding: 10px 13px;
+      background: #10251d;
+      color: #fff;
+      cursor: pointer;
+      margin: 4px 3px 0 0;
+      font: inherit;
+    }
+    button:disabled { opacity: .55; cursor: wait; }
+    .done { background: #dcebd2; color: #183822; }
+    .cancel { background: #f6dfdc; color: #8d2920; }
+    input {
+      padding: 11px;
+      border: 1px solid #ccd7ca;
+      border-radius: 8px;
+      width: 100%;
+      max-width: 320px;
+      font: inherit;
+    }
+    .status { min-height: 18px; }
+    @media (max-width: 550px) {
+      .wrap { padding: 12px; }
+      header { padding: 16px; font-size: 23px; }
+      .top { flex-wrap: wrap; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    Verdant Bite <small>/ Kitchen Dashboard</small>
+  </header>
+
+  <main class="wrap">
+    <section class="card" aria-labelledby="signin-title">
+      <h2 id="signin-title">Kitchen sign in</h2>
+      <p class="muted">Use the kitchen staff account created in Supabase Authentication.</p>
+      <form id="loginForm">
+        <label for="email">Email</label><br>
+        <input id="email" type="email" placeholder="Kitchen email" autocomplete="username" required>
+        <br><br>
+        <label for="password">Password</label><br>
+        <input id="password" type="password" placeholder="Password" autocomplete="current-password" required>
+        <br><br>
+        <button id="loginButton" type="submit">Sign in</button>
+        <button id="logoutButton" type="button">Sign out</button>
+      </form>
+      <p id="msg" class="muted status" role="status" aria-live="polite"></p>
+    </section>
+
+    <section id="board" hidden>
+      <div class="card">
+        <b>Live orders</b> <span id="count" class="muted"></span>
+        <button id="refreshButton" type="button">Refresh</button>
+        <p class="muted">New orders appear here. Kitchen can mark an order as Preparing or Ready, then Complete.</p>
+      </div>
+      <div id="orders" class="grid" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const $ = (id) => document.getElementById(id);
+      const cfg = window.VERDANT_CONFIG;
+      const supabaseLib = window.supabase;
+      const hasConfig = !!(
+        cfg &&
+        typeof cfg.SUPABASE_URL === 'string' &&
+        typeof cfg.SUPABASE_ANON_KEY === 'string' &&
+        cfg.SUPABASE_URL.trim() &&
+        cfg.SUPABASE_ANON_KEY.trim() &&
+        !cfg.SUPABASE_URL.includes('YOUR_')
+      );
+
+      const db = (supabaseLib && hasConfig)
+        ? supabaseLib.createClient(cfg.SUPABASE_URL.trim(), cfg.SUPABASE_ANON_KEY.trim())
+        : null;
+
+      let ordersChannel = null;
+      let loading = false;
+
+      if (!supabaseLib) {
+        $('msg').textContent = 'Supabase library did not load. Check your internet connection and reload.';
+        $('loginButton').disabled = true;
+      } else if (!hasConfig) {
+        $('msg').textContent = 'Supabase settings are missing. Check verdant-config.js in the GitHub repository.';
+        $('loginButton').disabled = true;
+      }
+
+      function esc(value) {
+        return String(value ?? '').replace(/[&<>"']/g, (c) => ({
+          '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[c]));
+      }
+
+      function money(value) {
+        const amount = Number(value);
+        return Number.isFinite(amount) ? amount.toLocaleString('en-IN') : '0';
+      }
+
+      async function loadOrders() {
+        if (!db || loading) return;
+        loading = true;
+        $('orders').innerHTML = '<div class="card">Loading orders…</div>';
+
+        try {
+          const { data, error } = await db
+            .from('orders')
+            .select('*')
+            .in('status', ['new', 'preparing', 'ready'])
+            .order('created_at', { ascending: true });
+
+          if (error) throw error;
+
+          const rows = data || [];
+          $('count').textContent = `${rows.length} active`;
+          $('orders').innerHTML = rows.map((order) => {
+            const items = Array.isArray(order.items) ? order.items : [];
+            const itemHtml = items.map((item) => `
+              <p>
+                <b>${esc(item.name)}</b> × ${esc(item.quantity)}
+                <br><small class="muted">₹${money(item.unit_price)} each</small>
+              </p>
+            `).join('');
+
+            return `
+              <article class="order">
+                <div class="top">
+                  <span class="table">Table ${esc(order.table_number)}</span>
+                  <b>₹${money(order.total)}</b>
+                </div>
+                <b>${esc(order.customer_name || 'Customer')}</b>
+                <div class="muted">
+                  ${order.created_at ? esc(new Date(order.created_at).toLocaleString()) : ''}
+                  · ${esc(order.status || '').toUpperCase()}
+                </div>
+                <hr>
+                ${itemHtml || '<p class="muted">No item details found.</p>'}
+                <p><b>Special instructions:</b><br>${esc(order.special_instructions || 'None')}</p>
+                <button type="button" data-order-id="${esc(order.id)}" data-status="preparing">Preparing</button>
+                <button type="button" class="done" data-order-id="${esc(order.id)}" data-status="ready">Ready</button>
+                <button type="button" class="cancel" data-order-id="${esc(order.id)}" data-status="completed">Complete</button>
+              </article>
+            `;
+          }).join('') || '<div class="card">No active orders.</div>';
+        } catch (error) {
+          $('count').textContent = '';
+          $('orders').innerHTML = `<div class="card">Could not load orders: ${esc(error.message || 'Unknown error')}</div>`;
+        } finally {
+          loading = false;
+        }
+      }
+
+      async function setStatus(id, status, button) {
+        if (!db) return;
+        if (button) button.disabled = true;
+
+        try {
+          const { error } = await db.from('orders').update({ status }).eq('id', id);
+          if (error) throw error;
+          await loadOrders();
+        } catch (error) {
+          alert('Could not update order: ' + (error.message || 'Unknown error'));
+        } finally {
+          if (button) button.disabled = false;
+        }
+      }
+
+      function subscribeToOrders() {
+        if (!db) return;
+        if (ordersChannel) db.removeChannel(ordersChannel);
+
+        ordersChannel = db.channel('kitchen-orders')
+          .on('postgres_changes', {
+            event: '*',
+            schema: 'public',
+            table: 'orders'
+          }, () => loadOrders())
+          .subscribe((status) => {
+            if (status === 'CHANNEL_ERROR') {
+              $('msg').textContent = 'Signed in, but live updates could not connect. Use Refresh to check orders.';
+            }
+          });
+      }
+
+      async function login(event) {
+        event.preventDefault();
+        if (!db) return;
+
+        $('loginButton').disabled = true;
+        $('msg').textContent = 'Signing in…';
+
+        try {
+          const { error } = await db.auth.signInWithPassword({
+            email: $('email').value.trim(),
+            password: $('password').value
+          });
+          if (error) throw error;
+
+          $('msg').textContent = 'Signed in successfully.';
+          $('board').hidden = false;
+          subscribeToOrders();
+          await loadOrders();
+        } catch (error) {
+          $('msg').textContent = error.message || 'Sign in failed.';
+        } finally {
+          $('loginButton').disabled = false;
+        }
+      }
+
+      async function logout() {
+        if (!db) return;
+        await db.auth.signOut();
+        if (ordersChannel) {
+          await db.removeChannel(ordersChannel);
+          ordersChannel = null;
+        }
+        $('board').hidden = true;
+        $('orders').innerHTML = '';
+        $('count').textContent = '';
+        $('msg').textContent = 'Signed out.';
+      }
+
+      $('loginForm').addEventListener('submit', login);
+      $('logoutButton').addEventListener('click', logout);
+      $('refreshButton').addEventListener('click', loadOrders);
+      $('orders').addEventListener('click', (event) => {
+        const button = event.target.closest('button[data-order-id]');
+        if (!button) return;
+        setStatus(button.dataset.orderId, button.dataset.status, button);
+      });
+
+      if (db) {
+        db.auth.getSession().then(({ data, error }) => {
+          if (!error && data.session) {
+            $('msg').textContent = 'Session restored.';
+            $('board').hidden = false;
+            subscribeToOrders();
+            loadOrders();
+          }
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
