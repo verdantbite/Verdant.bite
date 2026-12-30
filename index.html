@@ -235,9 +235,9 @@ renderMenu();updateCart();
 const sbReady = window.supabase && window.VERDANT_CONFIG && !window.VERDANT_CONFIG.SUPABASE_URL.includes('YOUR_');
 const sb = sbReady ? window.supabase.createClient(VERDANT_CONFIG.SUPABASE_URL, VERDANT_CONFIG.SUPABASE_ANON_KEY) : null;
 async function loadCloudMenu(){
- if(!sb)return;
+ if(!sb){alert('Supabase client not loaded');return;}
  const {data,error}=await sb.from('menu_items').select('*').eq('available',true).order('id');
- if(!error && data && data.length){dishes=data.map(x=>({id:x.id,image:x.image||'',name:x.name,cat:x.category,price:Number(x.price),desc:x.description||''}));renderMenu();updateCart();}
+ if(error){alert('Menu Error: '+error.message);return;} if(data && data.length){{dishes=data.map(x=>({id:x.id,image:x.image||'',name:x.name,cat:x.category,price:Number(x.price),desc:x.description||''}));renderMenu();updateCart();}
 }
 checkout=async function(){
  if(!sb){alert('Cloud database is not configured yet. Please add the Supabase URL and anon key in verdant-config.js.');return;}
