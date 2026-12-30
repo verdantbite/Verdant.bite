@@ -1,0 +1,19 @@
+VERDANT BITE — FILES
+
+1) Verdant_Bite_Website.html — customer-facing site (same original design), submits orders to kitchen.
+2) Verdant_Bite_Admin.html — separate admin website: menu management + order overview.
+3) Verdant_Bite_Kitchen.html — separate kitchen website: live orders + Preparing / Ready / Complete.
+4) verdant-config.js — shared Supabase project URL and anon key.
+5) Verdant_Bite_Setup.sql — starter database schema and RLS policies.
+
+SETUP
+- Create a Supabase project.
+- In SQL Editor, run Verdant_Bite_Setup.sql.
+- In Project Settings > API, copy Project URL and anon/public key into verdant-config.js. Never put the service_role key in these files.
+- Create separate admin and kitchen users in Supabase Authentication. Set trusted app_metadata.role to admin or kitchen using a secure server-side/admin method (not user-editable metadata).
+- Enable Realtime for public.orders.
+- Upload all four HTML/JS files to hosting, keeping verdant-config.js beside all three HTML pages.
+- Add menu items from Admin Dashboard. Customer site reads available items from database.
+
+IMPORTANT
+These are front-end starter files. Do not use publicly until you have set staff roles and verified RLS policies. The anon key is public by design; database security comes from RLS. The kitchen dashboard updates order status; admin dashboard shows recent orders. Order retention / monthly PDF export is not yet automated in this starter.
