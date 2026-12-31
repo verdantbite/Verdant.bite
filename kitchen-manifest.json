@@ -1,0 +1,22 @@
+{
+  "name": "Verdant Bite Kitchen Dashboard",
+  "short_name": "Verdant Kitchen",
+  "start_url": "./kitchen.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b1712",
+  "theme_color": "#10251d",
+  "description": "Kitchen order management and push notifications",
+  "icons": [
+    {
+      "src": "./kitchen-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./kitchen-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
